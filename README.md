@@ -10,6 +10,13 @@ Pemutar musik Flutter dengan data dari YouTube Music (scraping InnerTube).
 4. Buka tab Actions dan tunggu sampai centang hijau.
 5. Unduh `MUZY.apk` (universal) dari halaman Releases.
 
+## Yang baru di v1.3
+- Font baru: Bricolage Grotesque (judul, lirik) + Plus Jakarta Sans (teks).
+- Dock datar selebar layar: mini player bersampul persegi dengan garis
+  progres di tepi atas, navbar teks dengan penanda aksen yang bergeser.
+- Sumber lirik bertambah: Genius (teks lengkap) dan Chordtela (lagu
+  Indonesia; chord dibuang, hanya lirik).
+
 ## Yang baru di v1.2
 - Dock gabungan: mini player dan navigasi satu kapsul dengan lebar sama.
 - Lirik dari LRCLIB, NetEase, YouTube Music, lyrics.ovh (pilih yang tersinkron),

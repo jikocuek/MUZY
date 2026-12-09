@@ -26,8 +26,9 @@ class LyricsQuery {
   final String artist;
 }
 
-/// Sumber lirik, dicoba paralel lalu dipilih yang terbaik:
-/// LRCLIB (tepat, pencarian, bebas), NetEase, YouTube Music, lyrics.ovh.
+/// Sumber lirik. Tersinkron dicari dulu (LRCLIB, NetEase); bila tidak ada,
+/// teks lengkap dari LRCLIB, Genius, YouTube Music, lyrics.ovh, lalu
+/// Chordtela (khusus lagu Indonesia, chord dibuang).
 class LyricsService {
   LyricsService(this._yt);
 
@@ -35,7 +36,13 @@ class LyricsService {
   final _http = http.Client();
   final _cache = <String, Lyrics>{};
   final _inflight = <String, Future<Lyrics>>{};
-  static const _headers = {'User-Agent': 'MUZY/1.2'};
+  static const _headers = {'User-Agent': 'MUZY/1.3'};
+  static const _browser = {
+    'User-Agent':
+        'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) '
+            'Chrome/124.0 Mobile Safari/537.36',
+    'Accept-Language': 'id,en;q=0.8',
+  };
 
   // ---------------------------------------------------------------- parsing
 
@@ -256,6 +263,167 @@ class LyricsService {
     return null;
   }
 
+
+  Future<String?> _getText(Uri uri, {Map<String, String>? headers}) async {
+    try {
+      final res = await _http
+          .get(uri, headers: {..._browser, ...?headers})
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200) return null;
+      return utf8.decode(res.bodyBytes, allowMalformed: true);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _unescape(String s) => s
+      .replaceAll('&amp;', '&')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#x27;', "'")
+      .replaceAll('&#39;', "'")
+      .replaceAll('&apos;', "'")
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&nbsp;', ' ')
+      .replaceAllMapped(RegExp(r'&#(\d+);'),
+          (m) => String.fromCharCode(int.parse(m.group(1)!)));
+
+  /// HTML -> teks: <br> jadi baris baru, tag lain dibuang.
+  static String _htmlToText(String html) => _unescape(html
+          .replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n')
+          .replaceAll(RegExp(r'</(p|div|li)>', caseSensitive: false), '\n')
+          .replaceAll(RegExp(r'<[^>]+>'), ''))
+      .replaceAll('\r', '');
+
+  /// Isi dari <div ...marker...> sampai penutupnya (hitung kedalaman).
+  static List<String> _divBlocks(String html, String marker) {
+    final out = <String>[];
+    var from = 0;
+    while (true) {
+      final at = html.indexOf(marker, from);
+      if (at < 0) break;
+      final open = html.indexOf('>', at);
+      if (open < 0) break;
+      var depth = 1;
+      var i = open + 1;
+      final tag = RegExp(r'<(/?)div\b[^>]*>', caseSensitive: false);
+      for (final m in tag.allMatches(html.substring(open + 1))) {
+        depth += m.group(1) == '/' ? -1 : 1;
+        if (depth == 0) {
+          out.add(html.substring(i, open + 1 + m.start));
+          from = open + 1 + m.end;
+          break;
+        }
+      }
+      if (depth != 0) break;
+    }
+    return out;
+  }
+
+  static String _tidy(String text) {
+    final lines = text
+        .split('\n')
+        .map((l) => l.trimRight())
+        // Penanda bagian seperti [Verse 1] / [Chorus] tidak ikut ditampilkan.
+        .where((l) => !RegExp(r'^\s*\[[^\]]{1,40}\]\s*$').hasMatch(l))
+        .toList();
+    return lines.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+  }
+
+  // ------------------------------------------------------------------ Genius
+
+  Future<Lyrics?> _genius(LyricsQuery q) async {
+    final res = await _get(
+      Uri.https('genius.com', '/api/search/multi', {
+        'per_page': '6',
+        'q': '${q.artist} ${q.title}'.trim(),
+      }),
+      headers: _browser,
+    );
+    if (res is! Map) return null;
+    final sections = (res['response'] as Map?)?['sections'];
+    if (sections is! List) return null;
+
+    final want = _norm(q.title);
+    final who = _norm(q.artist);
+    String? url;
+    for (final sec in sections.whereType<Map>()) {
+      if (sec['type'] != 'song' && sec['type'] != 'top_hit') continue;
+      for (final hit in (sec['hits'] as List? ?? const []).whereType<Map>()) {
+        final r = hit['result'];
+        if (r is! Map || r['lyrics_state'] != 'complete') continue;
+        final title = _norm('${r['title'] ?? ''}');
+        final artist = _norm('${(r['primary_artist'] as Map?)?['name'] ?? ''}');
+        final okTitle =
+            title.isNotEmpty && (title.contains(want) || want.contains(title));
+        final okArtist = who.isEmpty ||
+            artist.contains(who) ||
+            who.contains(artist) ||
+            title.contains(who);
+        if (okTitle && okArtist) {
+          url = r['url'] as String?;
+          break;
+        }
+      }
+      if (url != null) break;
+    }
+    if (url == null) return null;
+
+    final page = await _getText(Uri.parse(url));
+    if (page == null) return null;
+    final blocks = _divBlocks(page, 'data-lyrics-container="true"');
+    if (blocks.isEmpty) return null;
+    final text = _tidy(blocks.map(_htmlToText).join('\n'));
+    return text.length < 40 ? null : Lyrics(plain: text, source: 'Genius');
+  }
+
+  // --------------------------------------------------------------- Chordtela
+
+  static final _chordToken =
+      RegExp(r'^[A-G][#b]?(m|maj|min|dim|aug|sus|add)?\d*(/[A-G][#b]?)?$');
+
+  static bool _isChordLine(String line) {
+    final tokens = line.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+    if (tokens.isEmpty) return false;
+    return tokens.every((t) => _chordToken.hasMatch(t) || t == '|' || t == 'x');
+  }
+
+  Future<Lyrics?> _chordtela(LyricsQuery q) async {
+    if (q.artist.isEmpty) return null;
+    final search = await _getText(Uri.https(
+        'www.chordtela.com', '/', {'s': '${q.artist} ${q.title}'.trim()}));
+    if (search == null) return null;
+
+    final want = _norm(q.title);
+    final who = _norm(q.artist);
+    String? link;
+    for (final m in RegExp(
+            r'<a[^>]+href="(https?://(?:www\.)?chordtela\.com/[^"#?]+)"[^>]*>(.*?)</a>',
+            caseSensitive: false,
+            dotAll: true)
+        .allMatches(search)) {
+      final label = _norm(_htmlToText(m.group(2)!));
+      if (label.contains(want) && label.contains(who)) {
+        link = m.group(1);
+        break;
+      }
+    }
+    if (link == null) return null;
+
+    final page = await _getText(Uri.parse(link));
+    if (page == null) return null;
+    final pre = RegExp(r'<pre[^>]*>(.*?)</pre>',
+            caseSensitive: false, dotAll: true)
+        .allMatches(page)
+        .map((m) => _htmlToText(m.group(1)!))
+        .join('\n');
+    if (pre.trim().isEmpty) return null;
+    final words =
+        pre.split('\n').where((l) => !_isChordLine(l)).join('\n');
+    final text = _tidy(words);
+    return text.length < 40 ? null : Lyrics(plain: text, source: 'Chordtela');
+  }
+
   // ---------------------------------------------------------- teks biasa
 
   Future<Lyrics?> _youtube(Song song) async {
@@ -293,6 +461,7 @@ class LyricsService {
     final qs = queries(song);
     // Teks YouTube Music diminta sejak awal supaya tidak menunggu belakangan.
     final yt = _safe(_youtube(song));
+    final genius = _safe(_genius(qs.first));
     Lyrics? plain;
 
     for (var i = 0; i < qs.length && i < 4; i++) {
@@ -309,10 +478,18 @@ class LyricsService {
       plain ??= results.whereType<Lyrics>().firstOrNull;
     }
 
+    plain ??= await genius;
+    if (plain == null && qs.length > 1) plain = await _safe(_genius(qs[1]));
     plain ??= await yt;
     if (plain == null) {
       for (final q in qs.take(3)) {
         plain = await _safe(_ovh(q));
+        if (plain != null) break;
+      }
+    }
+    if (plain == null) {
+      for (final q in qs.take(3)) {
+        plain = await _safe(_chordtela(q));
         if (plain != null) break;
       }
     }

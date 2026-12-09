@@ -138,7 +138,7 @@ class _LyricsViewState extends State<LyricsView>
     }
     if (lyrics.isEmpty) {
       return Notice(
-        'Lirik belum ditemukan di LRCLIB, NetEase, YouTube Music, maupun lyrics.ovh.',
+        'Lirik belum ditemukan di LRCLIB, NetEase, Genius, YouTube Music, lyrics.ovh, maupun Chordtela.',
         onRetry: () => _load(force: true),
         retryLabel: 'Cari ulang',
       );

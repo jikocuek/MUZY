@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -12,7 +10,7 @@ import 'common.dart';
 import 'motion.dart';
 
 /// Tinggi baris mini player di dalam dock.
-const double kMiniHeight = 68;
+const double kMiniHeight = 64;
 
 class PlayButton extends StatelessWidget {
   const PlayButton({
@@ -85,72 +83,17 @@ class PlayButton extends StatelessWidget {
       );
 }
 
-/// Piringan sampul yang berputar saat musik berjalan.
-class _Disc extends StatefulWidget {
-  const _Disc({required this.song});
+/// Sampul persegi kecil dengan sudut tegas.
+class _Cover extends StatelessWidget {
+  const _Cover({required this.song});
   final Song song;
 
   @override
-  State<_Disc> createState() => _DiscState();
+  Widget build(BuildContext context) =>
+      Artwork(song.thumbnail, size: 44, radius: 6);
 }
 
-class _DiscState extends State<_Disc> with SingleTickerProviderStateMixin {
-  late final AnimationController _spin =
-      AnimationController(vsync: this, duration: const Duration(seconds: 14));
-  StreamSubscription<bool>? _sub;
-
-  @override
-  void initState() {
-    super.initState();
-    _sub = player.audio.playingStream.listen(_sync);
-  }
-
-  void _sync(bool playing) {
-    if (!mounted) return;
-    if (playing) {
-      if (!_spin.isAnimating) _spin.repeat();
-    } else {
-      _spin.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _sub?.cancel();
-    _spin.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: MuzyColors.line, width: 1.5),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            child: RotationTransition(
-              turns: _spin,
-              child: Stack(alignment: Alignment.center, children: [
-                Artwork(widget.song.thumbnail, size: 46, radius: 23),
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: MuzyColors.bg,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white54),
-                  ),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      );
-}
-
-/// Garis progres tipis; bergerak halus di antara pembaruan posisi.
+/// Garis progres selebar dock di tepi atas mini player.
 class _Progress extends StatelessWidget {
   const _Progress({required this.song, required this.color});
   final Song song;
@@ -172,19 +115,16 @@ class _Progress extends StatelessWidget {
             tween: Tween(end: v),
             duration: const Duration(milliseconds: 260),
             curve: Curves.linear,
-            builder: (context, value, _) => ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: Stack(children: [
-                const SizedBox(
-                    height: 2.5,
-                    width: double.infinity,
-                    child: ColoredBox(color: Colors.white12)),
-                FractionallySizedBox(
-                  widthFactor: value,
-                  child: SizedBox(height: 2.5, child: ColoredBox(color: color)),
-                ),
-              ]),
-            ),
+            builder: (context, value, _) => Stack(children: [
+              const SizedBox(
+                  height: 2,
+                  width: double.infinity,
+                  child: ColoredBox(color: Colors.white10)),
+              FractionallySizedBox(
+                widthFactor: value,
+                child: SizedBox(height: 2, child: ColoredBox(color: color)),
+              ),
+            ]),
           );
         },
       );
@@ -229,49 +169,46 @@ class _MiniPlayerState extends State<MiniPlayer> {
             setState(() => _dx += d.primaryDelta ?? 0),
         onHorizontalDragEnd: _end,
         onHorizontalDragCancel: () => setState(() => _dx = 0),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [
-              color.withValues(alpha: .30),
-              color.withValues(alpha: .04),
-            ]),
-          ),
-          child: SizedBox(
-            height: kMiniHeight,
-            child: Column(children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
-                  child: Row(children: [
-                    _Disc(song: song),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Transform.translate(
-                        offset: Offset(_dx * .4, 0),
-                        child: _texts(song),
-                      ),
+        child: SizedBox(
+          height: kMiniHeight,
+          child: Column(children: [
+            _Progress(song: song, color: color),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 6, 0),
+                child: Row(children: [
+                  _Cover(song: song),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Transform.translate(
+                      offset: Offset(_dx * .4, 0),
+                      child: _texts(song),
                     ),
-                    const PlayButton(
-                        size: 44,
-                        background: MuzyColors.paper,
-                        foreground: MuzyColors.bg),
-                    IconButton(
-                      tooltip: 'Berikutnya',
-                      onPressed: player.next,
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints.tightFor(width: 42, height: 44),
-                      icon: const Icon(Icons.skip_next_rounded, size: 28),
-                    ),
-                  ]),
-                ),
+                  ),
+                  IconButton(
+                    tooltip: 'Sebelumnya',
+                    onPressed: player.previous,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 38, height: 44),
+                    icon: const Icon(Icons.skip_previous_rounded, size: 26),
+                  ),
+                  const PlayButton(
+                      size: 42,
+                      background: MuzyColors.paper,
+                      foreground: MuzyColors.bg),
+                  IconButton(
+                    tooltip: 'Berikutnya',
+                    onPressed: player.next,
+                    padding: EdgeInsets.zero,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 38, height: 44),
+                    icon: const Icon(Icons.skip_next_rounded, size: 26),
+                  ),
+                ]),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                child: _Progress(song: song, color: color),
-              ),
-            ]),
-          ),
+            ),
+          ]),
         ),
       ),
     );
@@ -299,8 +236,8 @@ class _MiniPlayerState extends State<MiniPlayer> {
                 Text(song.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: serif(16)),
-                const SizedBox(height: 3),
+                    style: serif(15.5, weight: FontWeight.w700)),
+                const SizedBox(height: 2),
                 Text(player.error ?? song.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
