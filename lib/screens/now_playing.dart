@@ -5,9 +5,11 @@ import 'package:just_audio/just_audio.dart';
 
 import '../app.dart';
 import '../models/song.dart';
+import '../services/art_color.dart';
 import '../widgets/common.dart';
 import '../widgets/lyrics_view.dart';
 import '../widgets/mini_player.dart';
+import '../widgets/wave_seek.dart';
 
 void openNowPlaying(BuildContext context) {
   Navigator.of(context).push(PageRouteBuilder<void>(
@@ -57,18 +59,32 @@ class _NowPlayingState extends State<NowPlaying> {
                   ),
                 ),
               ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x990E0D0B), Color(0xF20E0D0B)],
+              ArtTint(
+                url: song.thumbnail,
+                builder: (context, color) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color.alphaBlend(color.withValues(alpha: .3),
+                            const Color(0x990E0D0B)),
+                        const Color(0xF50E0D0B),
+                      ],
+                    ),
                   ),
                 ),
               ),
               SafeArea(
                 child: Column(children: [
-                  _header(),
+                  GestureDetector(
+                    onVerticalDragEnd: (d) {
+                      if ((d.primaryVelocity ?? 0) > 250) {
+                        Navigator.pop(context);
+                      }
+                    },
+                    child: _header(),
+                  ),
                   Expanded(
                     child: PageView(
                       controller: _pages,
@@ -133,22 +149,29 @@ class _Cover extends StatelessWidget {
             child: StreamBuilder<bool>(
               stream: player.audio.playingStream,
               builder: (context, snap) => AnimatedScale(
-                scale: (snap.data ?? player.audio.playing) ? 1 : .88,
-                duration: const Duration(milliseconds: 500),
+                scale: (snap.data ?? player.audio.playing) ? 1 : .86,
+                duration: const Duration(milliseconds: 600),
                 curve: Curves.easeOutBack,
-                child: Hero(
-                  tag: 'artwork',
-                  child: Container(
+                child: ArtTint(
+                  url: song.thumbnail,
+                  builder: (context, color) => Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: const [
+                      borderRadius: BorderRadius.circular(32),
+                      boxShadow: [
                         BoxShadow(
-                            color: Color(0x88000000),
-                            blurRadius: 40,
-                            offset: Offset(0, 22)),
+                          color: color.withValues(alpha: .38),
+                          blurRadius: 56,
+                          offset: const Offset(0, 24),
+                        ),
                       ],
                     ),
-                    child: Artwork(song.artwork, radius: 10),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 450),
+                      child: SizedBox.expand(
+                        key: ValueKey(song.id),
+                        child: Artwork(song.artwork, radius: 32),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -240,28 +263,24 @@ class _ControlsState extends State<_Controls> {
             final max = total.inMilliseconds.toDouble();
             final pos =
                 (_drag ?? (snap.data ?? Duration.zero).inMilliseconds * 1.0)
-                    .clamp(0.0, max);
+                    .clamp(0.0, max)
+                    .toDouble();
             return Column(children: [
-              SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 3,
-                  activeTrackColor: MuzyColors.paper,
-                  inactiveTrackColor: MuzyColors.line,
-                  thumbColor: MuzyColors.paper,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 6),
-                  trackShape: const RectangularSliderTrackShape(),
-                ),
-                child: Slider(
-                  max: max <= 0 ? 1 : max,
-                  value: pos,
-                  onChanged:
-                      max <= 0 ? null : (v) => setState(() => _drag = v),
-                  onChangeEnd: (v) async {
-                    await player.audio
-                        .seek(Duration(milliseconds: v.round()));
-                    if (mounted) setState(() => _drag = null);
-                  },
+              ArtTint(
+                url: song.thumbnail,
+                builder: (context, color) => StreamBuilder<bool>(
+                  stream: player.audio.playingStream,
+                  builder: (context, playing) => WaveSeek(
+                    value: max <= 0 ? 0 : pos / max,
+                    playing: playing.data ?? player.audio.playing,
+                    color: color,
+                    onChanged: (v) => setState(() => _drag = v * max),
+                    onChangeEnd: (v) async {
+                      await player.audio
+                          .seek(Duration(milliseconds: (v * max).round()));
+                      if (mounted) setState(() => _drag = null);
+                    },
+                  ),
                 ),
               ),
               Row(
@@ -294,7 +313,10 @@ class _ControlsState extends State<_Controls> {
               onPressed: player.previous,
               icon: const Icon(Icons.skip_previous_rounded),
             ),
-            const PlayButton(size: 72, filled: true),
+            const PlayButton(
+                size: 76,
+                background: MuzyColors.paper,
+                foreground: MuzyColors.bg),
             IconButton(
               tooltip: 'Berikutnya',
               iconSize: 38,

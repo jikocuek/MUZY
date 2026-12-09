@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app.dart';
 import '../models/song.dart';
 import '../widgets/common.dart';
+import '../widgets/motion.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -113,7 +114,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 filled: true,
                 fillColor: MuzyColors.surface,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(28),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -148,7 +149,9 @@ class _SearchScreenState extends State<SearchScreen> {
       return Notice(_error!, onRetry: () => _search(_input.text.trim()));
     }
     if (_results.isEmpty) {
-      if (_loading) return const SizedBox.shrink();
+      if (_loading) {
+        return const SingleChildScrollView(child: ListSkeleton());
+      }
       return Notice(_input.text.isEmpty
           ? 'Ketik sesuatu, temukan lagumu.'
           : 'Belum ada hasil.');

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../app.dart';
+import '../widgets/floating_nav.dart';
 import '../widgets/mini_player.dart';
 import 'home.dart';
 import 'library_screen.dart';
@@ -13,50 +13,45 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int _tab = 0;
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+    value: 1,
+  );
+
+  void _select(int i) {
+    if (i == _tab) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _tab = i);
+    _fade.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
+        extendBody: true,
         body: SafeArea(
           bottom: false,
-          child: IndexedStack(
-            index: _tab,
-            children: const [HomeScreen(), SearchScreen(), LibraryScreen()],
+          child: FadeTransition(
+            opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOut),
+            child: IndexedStack(
+              index: _tab,
+              children: const [HomeScreen(), SearchScreen(), LibraryScreen()],
+            ),
           ),
         ),
         bottomNavigationBar: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const MiniPlayer(),
-            NavigationBar(
-              selectedIndex: _tab,
-              onDestinationSelected: (i) {
-                FocusScope.of(context).unfocus();
-                setState(() => _tab = i);
-              },
-              height: 66,
-              backgroundColor: MuzyColors.bg,
-              indicatorColor: MuzyColors.accent.withValues(alpha: .18),
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home_rounded, color: MuzyColors.accent),
-                  label: 'Beranda',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.search_rounded),
-                  selectedIcon: Icon(Icons.search_rounded, color: MuzyColors.accent),
-                  label: 'Cari',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.library_music_outlined),
-                  selectedIcon:
-                      Icon(Icons.library_music_rounded, color: MuzyColors.accent),
-                  label: 'Koleksi',
-                ),
-              ],
-            ),
+            FloatingNav(index: _tab, onChanged: _select),
           ],
         ),
       );

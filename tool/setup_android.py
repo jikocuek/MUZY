@@ -67,4 +67,23 @@ bars = "".join(
     '    <foreground android:drawable="@drawable/muzy_fg"/>\n'
     '</adaptive-icon>\n'
 )
+# Layar pembuka gelap, tanpa kedip putih.
+plain = (
+    '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+    '    <item android:drawable="@color/muzy_bg"/>\n'
+    '</layer-list>\n'
+)
+for folder in ("drawable", "drawable-v21"):
+    (res / folder).mkdir(exist_ok=True)
+    (res / folder / "launch_background.xml").write_text(plain)
+for folder in ("values-v31", "values-night-v31"):
+    (res / folder).mkdir(exist_ok=True)
+    (res / folder / "styles.xml").write_text(
+        '<resources>\n'
+        '    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">\n'
+        '        <item name="android:windowSplashScreenBackground">@color/muzy_bg</item>\n'
+        '        <item name="android:windowBackground">@drawable/launch_background</item>\n'
+        '    </style>\n'
+        '</resources>\n'
+    )
 print("Android siap.")

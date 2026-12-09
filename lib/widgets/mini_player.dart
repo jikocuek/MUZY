@@ -1,14 +1,27 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../app.dart';
+import '../models/song.dart';
 import '../screens/now_playing.dart';
+import '../services/art_color.dart';
 import 'common.dart';
+import 'motion.dart';
 
 class PlayButton extends StatelessWidget {
-  const PlayButton({super.key, this.size = 44, this.filled = false});
+  const PlayButton({
+    super.key,
+    this.size = 44,
+    this.background,
+    this.foreground = MuzyColors.paper,
+  });
   final double size;
-  final bool filled;
+  final Color? background;
+  final Color foreground;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<PlayerState>(
@@ -23,30 +36,31 @@ class PlayButton extends StatelessWidget {
             final playing = player.error == null &&
                 state.playing &&
                 state.processingState != ProcessingState.completed;
-            final color = filled ? MuzyColors.bg : MuzyColors.paper;
             return Semantics(
               button: true,
               label: playing ? 'Jeda' : 'Putar',
-              child: InkResponse(
+              child: Pressable(
                 onTap: player.toggle,
-                radius: size * .7,
-                child: Container(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOutCubic,
                   width: size,
                   height: size,
-                  decoration: filled
-                      ? const BoxDecoration(
-                          color: MuzyColors.paper, shape: BoxShape.circle)
-                      : null,
                   alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: background ?? Colors.transparent,
+                    borderRadius: BorderRadius.circular(
+                        playing ? size * .34 : size * .5),
+                  ),
                   child: loading
                       ? SizedBox(
-                          width: size * .4,
-                          height: size * .4,
+                          width: size * .38,
+                          height: size * .38,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2.4, color: color),
+                              strokeWidth: 2.4, color: foreground),
                         )
                       : AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
+                          duration: const Duration(milliseconds: 220),
                           transitionBuilder: (c, a) =>
                               ScaleTransition(scale: a, child: c),
                           child: Icon(
@@ -54,8 +68,8 @@ class PlayButton extends StatelessWidget {
                                 ? Icons.pause_rounded
                                 : Icons.play_arrow_rounded,
                             key: ValueKey(playing),
-                            size: size * .62,
-                            color: color,
+                            size: size * .6,
+                            color: foreground,
                           ),
                         ),
                 ),
@@ -66,89 +80,235 @@ class PlayButton extends StatelessWidget {
       );
 }
 
-class MiniPlayer extends StatelessWidget {
+/// Piringan berputar dengan cincin progres.
+class _Disc extends StatefulWidget {
+  const _Disc({required this.song, required this.color});
+  final Song song;
+  final Color color;
+
+  @override
+  State<_Disc> createState() => _DiscState();
+}
+
+class _DiscState extends State<_Disc> with SingleTickerProviderStateMixin {
+  late final AnimationController _spin =
+      AnimationController(vsync: this, duration: const Duration(seconds: 10));
+
+  StreamSubscription<bool>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = player.audio.playingStream.listen(_sync);
+  }
+
+  void _sync(bool playing) {
+    if (!mounted) return;
+    if (playing) {
+      _spin.repeat();
+    } else {
+      _spin.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Duration>(
+        stream: player.audio.positionStream,
+        builder: (context, snap) {
+          final total =
+              player.audio.duration ?? widget.song.duration ?? Duration.zero;
+          final value = total.inMilliseconds == 0
+              ? 0.0
+              : (snap.data ?? Duration.zero).inMilliseconds /
+                  total.inMilliseconds;
+          return CustomPaint(
+            foregroundPainter:
+                _RingPainter(value.clamp(0.0, 1.0).toDouble(), widget.color),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: RotationTransition(
+                turns: _spin,
+                child: Stack(alignment: Alignment.center, children: [
+                  Artwork(widget.song.thumbnail, size: 46, radius: 23),
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: MuzyColors.bg,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white54),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          );
+        },
+      );
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.value, this.color);
+  final double value;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(1.5);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white12;
+    canvas.drawArc(rect, 0, math.pi * 2, false, paint);
+    canvas.drawArc(
+        rect, -math.pi / 2, math.pi * 2 * value, false, paint..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.value != value || old.color != color;
+}
+
+class MiniPlayer extends StatefulWidget {
   const MiniPlayer({super.key});
+
+  @override
+  State<MiniPlayer> createState() => _MiniPlayerState();
+}
+
+class _MiniPlayerState extends State<MiniPlayer> {
+  double _dx = 0;
+
+  void _end(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (_dx < -70 || velocity < -500) {
+      player.next();
+    } else if (_dx > 70 || velocity > 500) {
+      player.previous();
+    }
+    setState(() => _dx = 0);
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: player,
         builder: (context, _) {
           final song = player.current;
-          if (song == null) return const SizedBox.shrink();
-          return GestureDetector(
-            onTap: () => openNowPlaying(context),
-            onVerticalDragEnd: (d) {
-              if ((d.primaryVelocity ?? 0) < -200) openNowPlaying(context);
-            },
-            onHorizontalDragEnd: (d) {
-              final v = d.primaryVelocity ?? 0;
-              if (v < -300) player.next();
-              if (v > 300) player.previous();
-            },
-            child: Container(
-              margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                color: MuzyColors.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: MuzyColors.line),
-              ),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 4, 8),
-                  child: Row(children: [
-                    Hero(
-                      tag: 'artwork',
-                      child: Artwork(song.thumbnail, size: 46, radius: 8),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(song.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: serif(15)),
-                          const SizedBox(height: 2),
-                          Text(player.error ?? song.artist,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: sans(12,
-                                  color: player.error == null
-                                      ? MuzyColors.muted
-                                      : MuzyColors.accent)),
-                        ],
-                      ),
-                    ),
-                    const PlayButton(),
-                    IconButton(
-                      tooltip: 'Berikutnya',
-                      onPressed: player.next,
-                      icon: const Icon(Icons.skip_next_rounded),
-                    ),
-                  ]),
-                ),
-                StreamBuilder<Duration>(
-                  stream: player.audio.positionStream,
-                  builder: (context, snap) {
-                    final total =
-                        player.audio.duration ?? song.duration ?? Duration.zero;
-                    final value = total.inMilliseconds == 0
-                        ? 0.0
-                        : (snap.data ?? Duration.zero).inMilliseconds /
-                            total.inMilliseconds;
-                    return LinearProgressIndicator(
-                      value: value.clamp(0.0, 1.0),
-                      minHeight: 2,
-                      backgroundColor: MuzyColors.line,
-                      color: MuzyColors.accent,
-                    );
-                  },
-                ),
-              ]),
-            ),
+          return AnimatedSize(
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutCubic,
+            child: song == null
+                ? const SizedBox(width: double.infinity)
+                : _card(context, song),
           );
         },
+      );
+
+  Widget _card(BuildContext context, Song song) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        child: GestureDetector(
+          onTap: () => openNowPlaying(context),
+          onVerticalDragEnd: (d) {
+            if ((d.primaryVelocity ?? 0) < -200) openNowPlaying(context);
+          },
+          onHorizontalDragUpdate: (d) =>
+              setState(() => _dx += d.primaryDelta ?? 0),
+          onHorizontalDragEnd: _end,
+          onHorizontalDragCancel: () => setState(() => _dx = 0),
+          child: ArtTint(
+            url: song.thumbnail,
+            builder: (context, color) => ClipRRect(
+              borderRadius: BorderRadius.circular(26),
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: color.withValues(alpha: .35)),
+                    gradient: LinearGradient(colors: [
+                      Color.alphaBlend(color.withValues(alpha: .34),
+                          const Color(0xE61A1815)),
+                      const Color(0xE61A1815),
+                    ]),
+                  ),
+                  child: Row(children: [
+                    _Disc(song: song, color: color),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Transform.translate(
+                        offset: Offset(_dx * .4, 0),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 320),
+                          transitionBuilder: (child, a) => FadeTransition(
+                            opacity: a,
+                            child: SlideTransition(
+                              position: Tween(
+                                      begin: const Offset(0, .5),
+                                      end: Offset.zero)
+                                  .animate(a),
+                              child: child,
+                            ),
+                          ),
+                          child: SizedBox(
+                            key: ValueKey(song.id),
+                            width: double.infinity,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(song.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: serif(16)),
+                                const SizedBox(height: 2),
+                                Text(player.error ?? song.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: sans(12,
+                                        color: player.error == null
+                                            ? MuzyColors.muted
+                                            : MuzyColors.accent)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    ListenableBuilder(
+                      listenable: library,
+                      builder: (_, __) {
+                        final fav = library.isFavorite(song.id);
+                        return IconButton(
+                          tooltip: 'Favorit',
+                          onPressed: () => library.toggleFavorite(song),
+                          icon: Icon(
+                            fav
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            size: 21,
+                            color: fav ? color : MuzyColors.paper,
+                          ),
+                        );
+                      },
+                    ),
+                    PlayButton(
+                        size: 46,
+                        background: MuzyColors.paper,
+                        foreground: MuzyColors.bg),
+                    const SizedBox(width: 2),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
 }

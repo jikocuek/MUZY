@@ -42,22 +42,19 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
-      - run: flutter build apk --release --split-per-abi
       - run: flutter build apk --release
 
       - name: Kumpulkan APK
         run: |
           mkdir dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/MUZY-universal.apk
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/MUZY-arm64.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/MUZY-armv7.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/MUZY.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: MUZY-APK
-          path: dist/*.apk
+          path: dist/MUZY.apk
 
       - name: Terbitkan di Releases
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v1.0.${{ github.run_number }}" dist/*.apk --title "MUZY v1.0.${{ github.run_number }}" --notes "APK otomatis"
+        run: gh release create "v1.1.${{ github.run_number }}" dist/MUZY.apk --title "MUZY v1.1.${{ github.run_number }}" --notes "APK otomatis"
