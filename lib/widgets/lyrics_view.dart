@@ -20,9 +20,12 @@ class _LyricsViewState extends State<LyricsView>
     with AutomaticKeepAliveClientMixin {
   Lyrics? _lyrics;
   List<GlobalKey> _keys = [];
+  final _active = ValueNotifier<int>(-1);
   StreamSubscription<Duration>? _sub;
   late final Stream<Duration> _positions;
-  int _active = -1;
+  late final TextStyle _style = serif(28, weight: FontWeight.w700, height: 1.25);
+  Duration _shift = Duration.zero;
+  int _loadId = 0;
   DateTime _touched = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
@@ -41,28 +44,40 @@ class _LyricsViewState extends State<LyricsView>
     _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
+    final id = ++_loadId;
     setState(() => _lyrics = null);
-    final result = await lyricsService.fetch(widget.song);
-    if (!mounted) return;
+    final result = await lyricsService.fetch(widget.song, force: force);
+    if (!mounted || id != _loadId) return;
     setState(() {
       _lyrics = result;
       _keys = List.generate(result.synced.length, (_) => GlobalKey());
-      _active = -1;
     });
+    _active.value = -1;
     _onPosition(player.audio.position);
+  }
+
+  static int _indexAt(List<LyricLine> lines, Duration at) {
+    var lo = 0, hi = lines.length - 1, found = -1;
+    while (lo <= hi) {
+      final mid = (lo + hi) >> 1;
+      if (lines[mid].time <= at) {
+        found = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return found;
   }
 
   void _onPosition(Duration position) {
     final lines = _lyrics?.synced ?? const <LyricLine>[];
     if (lines.isEmpty || !mounted) return;
-    final at = position + const Duration(milliseconds: 250);
-    var found = -1;
-    for (var i = 0; i < lines.length && lines[i].time <= at; i++) {
-      found = i;
-    }
-    if (found == _active) return;
-    setState(() => _active = found);
+    final at = position - _shift + const Duration(milliseconds: 250);
+    final found = _indexAt(lines, at);
+    if (found == _active.value) return;
+    _active.value = found;
     // Jangan rebut gulir saat pengguna sedang membaca.
     if (DateTime.now().difference(_touched) < const Duration(seconds: 3)) {
       return;
@@ -71,20 +86,27 @@ class _LyricsViewState extends State<LyricsView>
       if (!mounted || found < 0 || found >= _keys.length) return;
       final ctx = _keys[found].currentContext;
       if (ctx != null) {
-        // Hanya gulir daftar lirik, bukan halaman geser di luarnya.
-        Scrollable.of(ctx).position.ensureVisible(
-              ctx.findRenderObject()!,
-              alignment: .35,
-              duration: const Duration(milliseconds: 650),
-              curve: Curves.easeOutCubic,
-            );
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: .35,
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeOutCubic,
+        );
       }
     });
+  }
+
+  void _nudge(int ms) {
+    setState(() => _shift += Duration(milliseconds: ms));
+    _touched = DateTime.fromMillisecondsSinceEpoch(0);
+    _active.value = -2; // paksa hitung ulang dan gulir
+    _onPosition(player.audio.position);
   }
 
   @override
   void dispose() {
     _sub?.cancel();
+    _active.dispose();
     super.dispose();
   }
 
@@ -115,83 +137,132 @@ class _LyricsViewState extends State<LyricsView>
       );
     }
     if (lyrics.isEmpty) {
-      return Notice('Lirik untuk lagu ini belum tersedia.', onRetry: _load);
+      return Notice(
+        'Lirik belum ditemukan di LRCLIB, NetEase, YouTube Music, maupun lyrics.ovh.',
+        onRetry: () => _load(force: true),
+        retryLabel: 'Cari ulang',
+      );
     }
-    return NotificationListener<UserScrollNotification>(
-      onNotification: (_) {
-        _touched = DateTime.now();
-        return false;
-      },
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        shaderCallback: (rect) => const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            Colors.black,
-            Colors.black,
-            Colors.transparent,
-          ],
-          stops: [0, .1, .85, 1],
-        ).createShader(rect),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(28, 48, 28, 160),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (lyrics.synced.isEmpty)
-                Text(lyrics.plain, style: serif(21, height: 1.75))
-              else
-                for (var i = 0; i < lyrics.synced.length; i++)
-                  _line(i, lyrics.synced),
-              const SizedBox(height: 32),
-              Text('Sumber lirik: ${lyrics.source}',
-                  style: sans(11, color: MuzyColors.muted)),
-            ],
+    return Column(children: [
+      _toolbar(lyrics),
+      Expanded(
+        child: NotificationListener<UserScrollNotification>(
+          onNotification: (_) {
+            _touched = DateTime.now();
+            return false;
+          },
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (rect) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.transparent,
+                Colors.black,
+                Colors.black,
+                Colors.transparent,
+              ],
+              stops: [0, .08, .86, 1],
+            ).createShader(rect),
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(28, 24, 28, 160),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (lyrics.synced.isEmpty)
+                    Text(lyrics.plain, style: serif(21, height: 1.75))
+                  else
+                    for (var i = 0; i < lyrics.synced.length; i++)
+                      _line(i, lyrics.synced),
+                ],
+              ),
+            ),
           ),
         ),
       ),
+    ]);
+  }
+
+  Widget _toolbar(Lyrics lyrics) {
+    final synced = lyrics.synced.isNotEmpty;
+    final shift = _shift.inMilliseconds / 1000;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 12, 0),
+      child: Row(children: [
+        Expanded(
+          child: Text(
+            '${lyrics.source} · ${synced ? 'tersinkron' : 'teks'}',
+            style: sans(11.5,
+                weight: FontWeight.w600,
+                color: MuzyColors.muted,
+                spacing: .4),
+          ),
+        ),
+        if (synced) ...[
+          _mini(Icons.remove_rounded, 'Lirik lebih cepat', () => _nudge(-500)),
+          SizedBox(
+            width: 44,
+            child: Text(
+              shift == 0 ? '0s' : '${shift > 0 ? '+' : ''}${shift.toStringAsFixed(1)}s',
+              textAlign: TextAlign.center,
+              style: sans(11.5, color: MuzyColors.muted),
+            ),
+          ),
+          _mini(Icons.add_rounded, 'Lirik lebih lambat', () => _nudge(500)),
+        ],
+        _mini(Icons.refresh_rounded, 'Cari ulang',
+            () => _load(force: true)),
+      ]),
     );
   }
 
+  Widget _mini(IconData icon, String tip, VoidCallback onTap) => IconButton(
+        tooltip: tip,
+        onPressed: onTap,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(icon, size: 20, color: MuzyColors.muted),
+      );
+
   Widget _line(int i, List<LyricLine> lines) {
     final line = lines[i];
-    final active = i == _active;
-    final distance = (i - _active).abs();
-    final alpha =
-        active ? 1.0 : (distance == 1 ? .42 : (distance == 2 ? .3 : .2));
     return GestureDetector(
       key: _keys[i],
       behavior: HitTestBehavior.opaque,
       onTap: () {
         _touched = DateTime.fromMillisecondsSinceEpoch(0);
-        player.audio.seek(line.time);
+        player.audio.seek(line.time + _shift);
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: AnimatedScale(
-          scale: active ? 1 : .86,
-          alignment: Alignment.centerLeft,
-          duration: const Duration(milliseconds: 450),
-          curve: Curves.easeOutBack,
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 350),
-            style: serif(
-              30,
-              weight: FontWeight.w700,
-              height: 1.25,
-              color: MuzyColors.paper.withValues(alpha: alpha),
-            ),
-            child: line.text.isEmpty
-                ? Align(
-                    alignment: Alignment.centerLeft,
-                    child: Equalizer(size: 24, playing: active),
-                  )
-                : active
-                    ? _sweep(line, i + 1 < lines.length ? lines[i + 1] : null)
-                    : Text(line.text),
-          ),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: ValueListenableBuilder<int>(
+          valueListenable: _active,
+          builder: (context, a, _) {
+            final active = i == a;
+            final d = (i - a).abs();
+            final alpha =
+                active ? 1.0 : (d == 1 ? .5 : (d == 2 ? .36 : .26));
+            return AnimatedOpacity(
+              opacity: alpha,
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOut,
+              child: AnimatedScale(
+                scale: active ? 1 : .88,
+                alignment: Alignment.centerLeft,
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutCubic,
+                child: line.text.isEmpty
+                    ? Align(
+                        alignment: Alignment.centerLeft,
+                        child: Equalizer(size: 24, playing: active),
+                      )
+                    : active
+                        ? _sweep(
+                            line, i + 1 < lines.length ? lines[i + 1] : null)
+                        : Text(line.text, style: _style),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -206,23 +277,26 @@ class _LyricsViewState extends State<LyricsView>
     return StreamBuilder<Duration>(
       stream: _positions,
       builder: (context, snap) {
-        final position = snap.data ?? player.audio.position;
+        final position =
+            (snap.data ?? player.audio.position) - _shift;
         final fill =
             ((position - line.time).inMilliseconds / millis).clamp(0.0, 1.0) *
                 words.length;
-        return Text.rich(TextSpan(children: [
-          for (var w = 0; w < words.length; w++)
-            TextSpan(
-              text: w == words.length - 1 ? words[w] : '${words[w]} ',
-              style: TextStyle(
-                color: Color.lerp(
-                  MuzyColors.paper.withValues(alpha: .4),
-                  MuzyColors.paper,
-                  (fill - w).clamp(0.0, 1.0).toDouble(),
+        return Text.rich(
+          TextSpan(style: _style, children: [
+            for (var w = 0; w < words.length; w++)
+              TextSpan(
+                text: w == words.length - 1 ? words[w] : '${words[w]} ',
+                style: TextStyle(
+                  color: Color.lerp(
+                    MuzyColors.paper.withValues(alpha: .4),
+                    MuzyColors.paper,
+                    (fill - w).clamp(0.0, 1.0).toDouble(),
+                  ),
                 ),
               ),
-            ),
-        ]));
+          ]),
+        );
       },
     );
   }

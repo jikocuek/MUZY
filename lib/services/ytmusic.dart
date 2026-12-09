@@ -4,6 +4,12 @@ import 'package:http/http.dart' as http;
 
 import '../models/song.dart';
 
+class SearchPage {
+  const SearchPage(this.songs, this.next);
+  final List<Song> songs;
+  final String? next;
+}
+
 /// Scraper InnerTube YouTube Music (API internal music.youtube.com).
 class YtMusic {
   YtMusic({http.Client? client}) : _http = client ?? http.Client();
@@ -11,6 +17,7 @@ class YtMusic {
   final http.Client _http;
 
   static const _songsFilter = 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D';
+  static const _videosFilter = 'EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D';
 
   String get _clientVersion {
     final d = DateTime.now().toUtc().subtract(const Duration(days: 1));
@@ -18,12 +25,12 @@ class YtMusic {
     return '1.${d.year}${two(d.month)}${two(d.day)}.01.00';
   }
 
-  Future<Map<String, dynamic>> _post(
-      String endpoint, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _post(String endpoint, Map<String, dynamic> body,
+      {String query = ''}) async {
     final res = await _http
         .post(
           Uri.parse(
-              'https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false'),
+              'https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false$query'),
           headers: const {
             'Content-Type': 'application/json',
             'Origin': 'https://music.youtube.com',
@@ -49,10 +56,54 @@ class YtMusic {
     return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   }
 
-  Future<List<Song>> search(String query) async {
-    final json =
-        await _post('search', {'query': query, 'params': _songsFilter});
-    return parseSongs(json);
+  Future<List<Song>> search(String query) async =>
+      (await searchPage(query)).songs;
+
+  /// Satu halaman hasil pencarian beserta token halaman berikutnya.
+  Future<SearchPage> searchPage(String query, {bool videos = false}) async {
+    final json = await _post('search',
+        {'query': query, 'params': videos ? _videosFilter : _songsFilter});
+    return SearchPage(parseSongs(json), continuationOf(json));
+  }
+
+  /// Halaman lanjutan dari token yang dikembalikan [searchPage].
+  Future<SearchPage> searchMore(String token) async {
+    final json = await _post('search', const {},
+        query: '&ctoken=$token&continuation=$token');
+    return SearchPage(parseSongs(json), continuationOf(json));
+  }
+
+  /// Lirik teks dari tab "Lirik" YouTube Music (tanpa waktu).
+  Future<String?> lyrics(String videoId) async {
+    final next = await _post('next', {'videoId': videoId, 'isAudioOnly': true});
+    String? browseId;
+    for (final tab in _findAll(next, 'tabRenderer')) {
+      final id = tab['endpoint']?['browseEndpoint']?['browseId'];
+      if (id is String && id.startsWith('MPLY')) {
+        browseId = id;
+        break;
+      }
+    }
+    if (browseId == null) return null;
+    final res = await _post('browse', {'browseId': browseId});
+    for (final shelf in _findAll(res, 'musicDescriptionShelfRenderer')) {
+      final text = _runs(shelf['description']).map((e) => e['text']).join();
+      if (text.trim().isNotEmpty) return text.trim();
+    }
+    return null;
+  }
+
+  /// Token halaman berikutnya dari respons pencarian, bila ada.
+  static String? continuationOf(Object? json) {
+    for (final m in _findAll(json, 'nextContinuationData')) {
+      final t = m['continuation'];
+      if (t is String && t.isNotEmpty) return t;
+    }
+    for (final m in _findAll(json, 'continuationCommand')) {
+      final t = m['token'];
+      if (t is String && t.isNotEmpty) return t;
+    }
+    return null;
   }
 
   /// Antrean otomatis (radio) dari sebuah lagu.

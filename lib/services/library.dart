@@ -8,12 +8,19 @@ import '../models/song.dart';
 class Library extends ChangeNotifier {
   List<Song> favorites = [];
   List<Song> recent = [];
+  List<String> searches = [];
+
+  /// Dipantau per-lagu agar baris daftar tidak dibangun ulang tanpa perlu.
+  final favIds = ValueNotifier<Set<String>>(<String>{});
+
   SharedPreferences? _prefs;
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     favorites = _read('favorites');
     recent = _read('recent');
+    searches = _prefs?.getStringList('searches') ?? [];
+    favIds.value = favorites.map((s) => s.id).toSet();
     notifyListeners();
   }
 
@@ -32,7 +39,7 @@ class Library extends ChangeNotifier {
         key, songs.map((s) => jsonEncode(s.toJson())).toList());
   }
 
-  bool isFavorite(String id) => favorites.any((s) => s.id == id);
+  bool isFavorite(String id) => favIds.value.contains(id);
 
   void toggleFavorite(Song song) {
     if (isFavorite(song.id)) {
@@ -40,13 +47,43 @@ class Library extends ChangeNotifier {
     } else {
       favorites = [song, ...favorites];
     }
+    favIds.value = favorites.map((s) => s.id).toSet();
     _write('favorites', favorites);
     notifyListeners();
   }
 
   void addRecent(Song song) {
-    recent = [song, ...recent.where((s) => s.id != song.id)].take(30).toList();
+    recent = [song, ...recent.where((s) => s.id != song.id)].take(50).toList();
     _write('recent', recent);
+    notifyListeners();
+  }
+
+  void clearRecent() {
+    recent = [];
+    _write('recent', recent);
+    notifyListeners();
+  }
+
+  void addSearch(String query) {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    searches = [
+      q,
+      ...searches.where((s) => s.toLowerCase() != q.toLowerCase()),
+    ].take(12).toList();
+    _prefs?.setStringList('searches', searches);
+    notifyListeners();
+  }
+
+  void removeSearch(String query) {
+    searches = searches.where((s) => s != query).toList();
+    _prefs?.setStringList('searches', searches);
+    notifyListeners();
+  }
+
+  void clearSearches() {
+    searches = [];
+    _prefs?.setStringList('searches', searches);
     notifyListeners();
   }
 }

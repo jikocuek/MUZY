@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muzy/models/song.dart';
 import 'package:muzy/services/lyrics.dart';
 import 'package:muzy/services/ytmusic.dart';
 
@@ -36,5 +37,24 @@ void main() {
     });
     expect(songs.single.artist, 'Artis');
     expect(songs.single.duration, const Duration(seconds: 185));
+  });
+
+  test('bersihkan judul dan buat variasi pencarian lirik', () {
+    expect(LyricsService.cleanTitle('Judul (Official Video)'), 'Judul');
+    final qs = LyricsService.queries(const Song(
+        id: 'x', title: 'Artis - Judul (Lyrics)', artist: 'Kanal', thumbnail: ''));
+    expect(qs.any((q) => q.title == 'Judul' && q.artist == 'Artis'), isTrue);
+  });
+
+  test('token halaman berikutnya', () {
+    expect(
+      YtMusic.continuationOf({
+        'a': {
+          'nextContinuationData': {'continuation': 'TOKEN123'}
+        }
+      }),
+      'TOKEN123',
+    );
+    expect(YtMusic.continuationOf({'a': 1}), isNull);
   });
 }

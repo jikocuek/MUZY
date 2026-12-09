@@ -57,4 +57,4 @@ jobs:
       - name: Terbitkan di Releases
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v1.1.${{ github.run_number }}" dist/MUZY.apk --title "MUZY v1.1.${{ github.run_number }}" --notes "APK otomatis"
+        run: gh release create "v1.2.${{ github.run_number }}" dist/MUZY.apk --title "MUZY v1.2.${{ github.run_number }}" --notes "APK otomatis"

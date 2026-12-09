@@ -17,6 +17,7 @@ class PlayerController extends ChangeNotifier {
       if (_loading || i == null || i >= queue.length) return;
       index = i;
       error = null;
+      _syncSong();
       library.addRecent(queue[i]);
       notifyListeners();
       _extendIfNeeded();
@@ -38,7 +39,16 @@ class PlayerController extends ChangeNotifier {
   bool _extending = false;
   bool _loading = false;
 
+  /// Berubah hanya saat lagu berganti, supaya UI tidak dibangun ulang
+  /// setiap kali status pemutar lain berubah.
+  final songNotifier = ValueNotifier<Song?>(null);
+
   Song? get current => queue.isEmpty ? null : queue[index];
+
+  void _syncSong() {
+    final s = current;
+    if (songNotifier.value?.id != s?.id) songNotifier.value = s;
+  }
 
   Future<void> _initSession() async {
     final session = await AudioSession.instance;
@@ -64,6 +74,7 @@ class PlayerController extends ChangeNotifier {
     queue = List.of(songs);
     index = start.clamp(0, songs.length - 1);
     _loading = true;
+    _syncSong();
     notifyListeners();
     try {
       final playlist = ConcatenatingAudioSource(
@@ -168,6 +179,7 @@ class PlayerController extends ChangeNotifier {
     for (final s in _subs) {
       s.cancel();
     }
+    songNotifier.dispose();
     audio.dispose();
     super.dispose();
   }

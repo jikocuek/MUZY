@@ -8,7 +8,7 @@ import 'services/ytmusic.dart';
 
 /// Layanan global aplikasi.
 final api = YtMusic();
-final lyricsService = LyricsService();
+final lyricsService = LyricsService(api);
 final library = Library();
 late final PlayerController player;
 
@@ -19,6 +19,22 @@ class MuzyColors {
   static const muted = Color(0xFF9C9588);
   static const accent = Color(0xFFFF5A36);
   static const line = Color(0x22F3EDE2);
+  static const surfaceHigh = Color(0xFF24211D);
+  static const dock = Color(0xF2171512);
+}
+
+/// Gulir dengan pantulan halus di semua halaman.
+class MuzyScroll extends MaterialScrollBehavior {
+  const MuzyScroll();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+
+  @override
+  Widget buildOverscrollIndicator(
+          BuildContext context, Widget child, ScrollableDetails details) =>
+      child;
 }
 
 TextStyle serif(double size,
@@ -55,5 +71,12 @@ ThemeData muzyTheme() {
     ).copyWith(primary: MuzyColors.accent, surface: MuzyColors.bg),
     scaffoldBackgroundColor: MuzyColors.bg,
   );
-  return base.copyWith(textTheme: GoogleFonts.dmSansTextTheme(base.textTheme));
+  return base.copyWith(
+    textTheme: GoogleFonts.dmSansTextTheme(base.textTheme),
+    splashFactory: InkRipple.splashFactory,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+      TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+    }),
+  );
 }

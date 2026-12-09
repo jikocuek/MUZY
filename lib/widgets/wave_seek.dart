@@ -105,7 +105,7 @@ class _WavePainter extends CustomPainter {
         paint..color = Colors.white24);
 
     final path = Path()..moveTo(0, mid);
-    for (var i = 0.0; i <= x; i += 2) {
+    for (var i = 0.0; i <= x; i += 3) {
       final y = mid +
           math.sin(i / 28 * math.pi * 2 - phase.value * math.pi * 2) *
               amplitude;

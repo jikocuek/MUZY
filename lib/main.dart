@@ -13,13 +13,20 @@ Future<void> main() async {
     androidNotificationChannelName: 'MUZY Playback',
     androidNotificationOngoing: true,
   );
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 600
+    ..maximumSizeBytes = 220 << 20;
+  await SystemChrome.setPreferredOrientations(
+      [DeviceOrientation.portraitUp]);
   await library.load();
   player = PlayerController(api, library);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: MuzyColors.bg,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
   ));
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const MuzyApp());
 }
 
@@ -31,6 +38,7 @@ class MuzyApp extends StatelessWidget {
         title: 'MUZY',
         debugShowCheckedModeBanner: false,
         theme: muzyTheme(),
+        scrollBehavior: const MuzyScroll(),
         home: const Splash(),
       );
 }
