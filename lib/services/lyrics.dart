@@ -210,7 +210,10 @@ class LyricsService {
       }),
       headers: headers,
     );
-    final dynamic songs = (res is Map) ? res['result']?['songs'] : null;
+    if (res is! Map) return null;
+    final result = res['result'];
+    if (result is! Map) return null;
+    final songs = result['songs'];
     if (songs is! List) return null;
 
     final want = _norm(q.title);
@@ -239,9 +242,11 @@ class LyricsService {
       }),
       headers: headers,
     );
-    final String? text =
-        (lyric is Map) ? (lyric['lrc']?['lyric'] as String?) : null;
-    if (text == null || text.trim().isEmpty) return null;
+    if (lyric is! Map) return null;
+    final lrc = lyric['lrc'];
+    if (lrc is! Map) return null;
+    final text = lrc['lyric'];
+    if (text is! String || text.trim().isEmpty) return null;
     final credit = RegExp(r'^(作词|作曲|编曲|制作人|词|曲)\s*[:：]');
     final synced =
         parseLrc(text).where((l) => !credit.hasMatch(l.text)).toList();
@@ -266,8 +271,9 @@ class LyricsService {
       host: 'api.lyrics.ovh',
       pathSegments: ['v1', q.artist, q.title],
     ));
-    final String? text = (j is Map) ? (j['lyrics'] as String?) : null;
-    if (text == null || text.trim().isEmpty) return null;
+    if (j is! Map) return null;
+    final text = j['lyrics'];
+    if (text is! String || text.trim().isEmpty) return null;
     return Lyrics(plain: text.trim(), source: 'lyrics.ovh');
   }
 
