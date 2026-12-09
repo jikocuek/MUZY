@@ -181,14 +181,18 @@ class LyricsService {
       'track_name': q.title,
       if (q.artist.isNotEmpty) 'artist_name': q.artist,
     }));
-    return list is List ? _bestFromList(list, song.duration?.inSeconds) : null;
+    return (list is List)
+        ? _bestFromList(list, song.duration?.inSeconds)
+        : null;
   }
 
   Future<Lyrics?> _lrclibFree(LyricsQuery q, Song song) async {
     final list = await _get(Uri.https('lrclib.net', '/api/search', {
       'q': '${q.artist} ${q.title}'.trim(),
     }));
-    return list is List ? _bestFromList(list, song.duration?.inSeconds) : null;
+    return (list is List)
+        ? _bestFromList(list, song.duration?.inSeconds)
+        : null;
   }
 
   // ----------------------------------------------------------------- NetEase
@@ -206,7 +210,7 @@ class LyricsService {
       }),
       headers: headers,
     );
-    final songs = res is Map ? res['result']?['songs'] : null;
+    final dynamic songs = (res is Map) ? res['result']?['songs'] : null;
     if (songs is! List) return null;
 
     final want = _norm(q.title);
@@ -235,7 +239,8 @@ class LyricsService {
       }),
       headers: headers,
     );
-    final text = lyric is Map ? lyric['lrc']?['lyric'] as String? : null;
+    final String? text =
+        (lyric is Map) ? (lyric['lrc']?['lyric'] as String?) : null;
     if (text == null || text.trim().isEmpty) return null;
     final credit = RegExp(r'^(作词|作曲|编曲|制作人|词|曲)\s*[:：]');
     final synced =
@@ -261,7 +266,7 @@ class LyricsService {
       host: 'api.lyrics.ovh',
       pathSegments: ['v1', q.artist, q.title],
     ));
-    final text = j is Map ? j['lyrics'] as String? : null;
+    final String? text = (j is Map) ? (j['lyrics'] as String?) : null;
     if (text == null || text.trim().isEmpty) return null;
     return Lyrics(plain: text.trim(), source: 'lyrics.ovh');
   }
