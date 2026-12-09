@@ -23,7 +23,7 @@ class PlayButton extends StatelessWidget {
             final playing = player.error == null &&
                 state.playing &&
                 state.processingState != ProcessingState.completed;
-            final color = filled ? Ink.bg : Ink.paper;
+            final color = filled ? MuzyColors.bg : MuzyColors.paper;
             return Semantics(
               button: true,
               label: playing ? 'Jeda' : 'Putar',
@@ -35,7 +35,7 @@ class PlayButton extends StatelessWidget {
                   height: size,
                   decoration: filled
                       ? const BoxDecoration(
-                          color: Ink.paper, shape: BoxShape.circle)
+                          color: MuzyColors.paper, shape: BoxShape.circle)
                       : null,
                   alignment: Alignment.center,
                   child: loading
@@ -89,9 +89,9 @@ class MiniPlayer extends StatelessWidget {
               margin: const EdgeInsets.fromLTRB(10, 0, 10, 8),
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: Ink.surface,
+                color: MuzyColors.surface,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Ink.line),
+                border: Border.all(color: MuzyColors.line),
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Padding(
@@ -116,8 +116,8 @@ class MiniPlayer extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: sans(12,
                                   color: player.error == null
-                                      ? Ink.muted
-                                      : Ink.accent)),
+                                      ? MuzyColors.muted
+                                      : MuzyColors.accent)),
                         ],
                       ),
                     ),
@@ -141,8 +141,8 @@ class MiniPlayer extends StatelessWidget {
                     return LinearProgressIndicator(
                       value: value.clamp(0.0, 1.0),
                       minHeight: 2,
-                      backgroundColor: Ink.line,
-                      color: Ink.accent,
+                      backgroundColor: MuzyColors.line,
+                      color: MuzyColors.accent,
                     );
                   },
                 ),

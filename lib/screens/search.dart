@@ -111,7 +111,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         },
                       ),
                 filled: true,
-                fillColor: Ink.surface,
+                fillColor: MuzyColors.surface,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,

@@ -141,7 +141,7 @@ class StreamResolver {
         b.bitrate.bitsPerSecond.compareTo(a.bitrate.bitsPerSecond));
     final best = pool.first;
     final context = client?.payload['context'];
-    final ua = context is Map ? context['client']?['userAgent'] : null;
+    final ua = (context is Map) ? (context['client']?['userAgent']) : null;
     return _Resolved(
       best.url,
       ua as String?,

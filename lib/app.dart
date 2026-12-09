@@ -12,7 +12,7 @@ final lyricsService = LyricsService();
 final library = Library();
 late final PlayerController player;
 
-class Ink {
+class MuzyColors {
   static const bg = Color(0xFF0E0D0B);
   static const surface = Color(0xFF191714);
   static const paper = Color(0xFFF3EDE2);
@@ -23,7 +23,7 @@ class Ink {
 
 TextStyle serif(double size,
         {FontWeight weight = FontWeight.w600,
-        Color color = Ink.paper,
+        Color color = MuzyColors.paper,
         bool italic = false,
         double height = 1.1}) =>
     GoogleFonts.fraunces(
@@ -36,7 +36,7 @@ TextStyle serif(double size,
 
 TextStyle sans(double size,
         {FontWeight weight = FontWeight.w400,
-        Color color = Ink.paper,
+        Color color = MuzyColors.paper,
         double spacing = 0}) =>
     GoogleFonts.dmSans(
       fontSize: size,
@@ -50,10 +50,10 @@ ThemeData muzyTheme() {
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: Ink.accent,
+      seedColor: MuzyColors.accent,
       brightness: Brightness.dark,
-    ).copyWith(primary: Ink.accent, surface: Ink.bg),
-    scaffoldBackgroundColor: Ink.bg,
+    ).copyWith(primary: MuzyColors.accent, surface: MuzyColors.bg),
+    scaffoldBackgroundColor: MuzyColors.bg,
   );
   return base.copyWith(textTheme: GoogleFonts.dmSansTextTheme(base.textTheme));
 }

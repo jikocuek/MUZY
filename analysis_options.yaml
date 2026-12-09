@@ -1,0 +1,4 @@
+# Aturan analisis bawaan Dart sudah cukup untuk proyek ini.
+analyzer:
+  exclude:
+    - build/**

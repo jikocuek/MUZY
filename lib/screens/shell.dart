@@ -36,23 +36,23 @@ class _ShellState extends State<Shell> {
                 setState(() => _tab = i);
               },
               height: 66,
-              backgroundColor: Ink.bg,
-              indicatorColor: Ink.accent.withValues(alpha: .18),
+              backgroundColor: MuzyColors.bg,
+              indicatorColor: MuzyColors.accent.withValues(alpha: .18),
               destinations: const [
                 NavigationDestination(
                   icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home_rounded, color: Ink.accent),
+                  selectedIcon: Icon(Icons.home_rounded, color: MuzyColors.accent),
                   label: 'Beranda',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.search_rounded),
-                  selectedIcon: Icon(Icons.search_rounded, color: Ink.accent),
+                  selectedIcon: Icon(Icons.search_rounded, color: MuzyColors.accent),
                   label: 'Cari',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.library_music_outlined),
                   selectedIcon:
-                      Icon(Icons.library_music_rounded, color: Ink.accent),
+                      Icon(Icons.library_music_rounded, color: MuzyColors.accent),
                   label: 'Koleksi',
                 ),
               ],

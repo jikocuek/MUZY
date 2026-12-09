@@ -125,7 +125,7 @@ class _LyricsViewState extends State<LyricsView>
                   _line(i, lyrics.synced[i]),
               const SizedBox(height: 32),
               Text('Sumber lirik: ${lyrics.source}',
-                  style: sans(11, color: Ink.muted)),
+                  style: sans(11, color: MuzyColors.muted)),
             ],
           ),
         ),
@@ -157,8 +157,8 @@ class _LyricsViewState extends State<LyricsView>
               weight: FontWeight.w600,
               height: 1.25,
               color: active
-                  ? Ink.paper
-                  : Ink.paper.withValues(alpha: passed ? .22 : .42),
+                  ? MuzyColors.paper
+                  : MuzyColors.paper.withValues(alpha: passed ? .22 : .42),
             ),
             child: Text(line.text.isEmpty ? '♪' : line.text),
           ),

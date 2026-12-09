@@ -110,7 +110,7 @@ class _NowPlayingState extends State<NowPlaying> {
                         style: sans(11,
                             weight: FontWeight.w700,
                             spacing: 1.8,
-                            color: _page == i ? Ink.paper : Ink.muted)),
+                            color: _page == i ? MuzyColors.paper : MuzyColors.muted)),
                   ),
               ],
             ),
@@ -211,7 +211,7 @@ class _ControlsState extends State<_Controls> {
                     overflow: TextOverflow.ellipsis,
                     style: sans(14,
                         color:
-                            player.error == null ? Ink.muted : Ink.accent)),
+                            player.error == null ? MuzyColors.muted : MuzyColors.accent)),
               ],
             ),
           ),
@@ -226,7 +226,7 @@ class _ControlsState extends State<_Controls> {
                     fav
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
-                    color: fav ? Ink.accent : Ink.paper),
+                    color: fav ? MuzyColors.accent : MuzyColors.paper),
               );
             },
           ),
@@ -245,9 +245,9 @@ class _ControlsState extends State<_Controls> {
               SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 3,
-                  activeTrackColor: Ink.paper,
-                  inactiveTrackColor: Ink.line,
-                  thumbColor: Ink.paper,
+                  activeTrackColor: MuzyColors.paper,
+                  inactiveTrackColor: MuzyColors.line,
+                  thumbColor: MuzyColors.paper,
                   thumbShape:
                       const RoundSliderThumbShape(enabledThumbRadius: 6),
                   trackShape: const RectangularSliderTrackShape(),
@@ -268,9 +268,9 @@ class _ControlsState extends State<_Controls> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(formatDuration(Duration(milliseconds: pos.round())),
-                      style: sans(11, color: Ink.muted)),
+                      style: sans(11, color: MuzyColors.muted)),
                   Text(formatDuration(total),
-                      style: sans(11, color: Ink.muted)),
+                      style: sans(11, color: MuzyColors.muted)),
                 ],
               ),
             ]);
@@ -285,8 +285,8 @@ class _ControlsState extends State<_Controls> {
               onPressed: player.toggleShuffle,
               icon: Icon(Icons.shuffle_rounded,
                   color: player.audio.shuffleModeEnabled
-                      ? Ink.accent
-                      : Ink.muted),
+                      ? MuzyColors.accent
+                      : MuzyColors.muted),
             ),
             IconButton(
               tooltip: 'Sebelumnya',
@@ -309,8 +309,8 @@ class _ControlsState extends State<_Controls> {
                     ? Icons.repeat_one_rounded
                     : Icons.repeat_rounded,
                 color: player.audio.loopMode == LoopMode.off
-                    ? Ink.muted
-                    : Ink.accent,
+                    ? MuzyColors.muted
+                    : MuzyColors.accent,
               ),
             ),
           ],

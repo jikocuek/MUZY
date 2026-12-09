@@ -18,7 +18,7 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Ink.bg,
+    systemNavigationBarColor: MuzyColors.bg,
   ));
   runApp(const MuzyApp());
 }
