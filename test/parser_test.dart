@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muzy/models/song.dart';
+import 'package:muzy/services/lyric_providers.dart';
 import 'package:muzy/services/lyrics.dart';
 import 'package:muzy/services/ytmusic.dart';
 
@@ -56,5 +57,30 @@ void main() {
       'TOKEN123',
     );
     expect(YtMusic.continuationOf({'a': 1}), isNull);
+  });
+
+  test('parse TTML Apple (vokal latar dibuang)', () {
+    const ttml = '<tt xmlns="http://www.w3.org/ns/ttml"><body><div>'
+        '<p begin="0:12.500" end="0:15.000">'
+        '<span begin="0:12.500" end="0:13.000">Halo</span> '
+        '<span begin="0:13.000" end="0:15.000">dunia</span>'
+        '<span ttm:role="x-bg"><span>(oh)</span></span></p>'
+        '</div></body></tt>';
+    final lines = LyricProviders.parseTtml(ttml);
+    expect(lines.single.text, 'Halo dunia');
+    expect(lines.single.time, const Duration(milliseconds: 12500));
+  });
+
+  test('jawaban penyedia berbungkus JSON', () {
+    final lines = LyricProviders.parseProvider(
+        '{"lyrics":"[00:01.00]a\\n[00:02.00]b"}');
+    expect(lines!.map((l) => l.text), ['a', 'b']);
+    expect(LyricProviders.parseProvider('{"error":"nope","lyrics":"x"}'),
+        isNull);
+  });
+
+  test('LRC enhanced: waktu per kata dibuang', () {
+    final lines = LyricsService.parseLrc('[00:01.00]<00:01.00>Halo <00:01.50>dunia');
+    expect(lines.single.text, 'Halo dunia');
   });
 }

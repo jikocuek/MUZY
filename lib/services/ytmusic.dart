@@ -4,6 +4,20 @@ import 'package:http/http.dart' as http;
 
 import '../models/song.dart';
 
+/// Satu baris berwaktu (milidetik) dari lirik atau transkrip YouTube.
+class TimedCue {
+  const TimedCue(this.ms, this.text);
+  final int ms;
+  final String text;
+}
+
+/// Isi tab Lirik YouTube Music: baris berwaktu bila ada, atau teks biasa.
+class TabLyrics {
+  const TabLyrics(this.timed, this.plain);
+  final List<TimedCue> timed;
+  final String? plain;
+}
+
 class SearchPage {
   const SearchPage(this.songs, this.next);
   final List<Song> songs;
@@ -54,6 +68,157 @@ class YtMusic {
       throw Exception('YouTube Music menjawab ${res.statusCode}');
     }
     return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  /// Klien Android Music: satu-satunya yang diberi lirik berwaktu oleh
+  /// YouTube Music (klien web hanya mendapat teks biasa).
+  Future<Map<String, dynamic>> _postMobile(
+      String endpoint, Map<String, dynamic> body) async {
+    const version = '7.21.50';
+    final res = await _http
+        .post(
+          Uri.parse(
+              'https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false&hl=id'),
+          headers: const {
+            'Content-Type': 'application/json',
+            'Origin': 'https://music.youtube.com',
+            'X-Origin': 'https://music.youtube.com',
+            'Referer': 'https://music.youtube.com/',
+            'X-YouTube-Client-Name': '21',
+            'X-YouTube-Client-Version': version,
+            'User-Agent':
+                'com.google.android.apps.youtube.music/$version (Linux; U; Android 14) gzip',
+          },
+          body: jsonEncode({
+            'context': {
+              'client': {
+                'clientName': 'ANDROID_MUSIC',
+                'clientVersion': version,
+                'hl': 'id',
+                'gl': 'ID',
+              },
+              'user': {'lockedSafetyMode': false},
+              'request': {'useSsl': true},
+            },
+            ...body,
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+    if (res.statusCode != 200) {
+      throw Exception('YouTube Music menjawab ${res.statusCode}');
+    }
+    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  /// Lirik dari tab "Lirik": berwaktu (klien mobile) atau teks biasa.
+  Future<TabLyrics?> lyricsTab(String videoId) async {
+    final next = await _post('next', {'videoId': videoId, 'isAudioOnly': true});
+    Map? endpoint;
+    for (final tab in _findAll(next, 'tabRenderer')) {
+      final id = tab['endpoint']?['browseEndpoint']?['browseId'];
+      final labels = _strings(tab).map((e) => e.toLowerCase());
+      final isLyrics = (id is String && id.startsWith('MPLY')) ||
+          labels.contains('lyrics') ||
+          labels.contains('lirik');
+      if (!isLyrics) continue;
+      for (final e in _findAll(tab, 'browseEndpoint')) {
+        endpoint = e;
+        break;
+      }
+      if (endpoint != null) break;
+    }
+    if (endpoint == null) return null;
+    final browseId = endpoint['browseId'];
+    if (browseId is! String) return null;
+    final params = endpoint['params'];
+    final body = <String, dynamic>{
+      'browseId': browseId,
+      if (params is String) 'params': params,
+    };
+
+    Map<String, dynamic>? page;
+    try {
+      page = await _postMobile('browse', body);
+    } catch (_) {}
+    final timed = page == null ? <TimedCue>[] : _timedCues(page);
+    var plain = page == null ? null : _plainOf(page);
+    if (timed.isEmpty && plain == null) {
+      try {
+        plain = _plainOf(await _post('browse', body));
+      } catch (_) {}
+    }
+    if (timed.isEmpty && plain == null) return null;
+    return TabLyrics(timed, plain);
+  }
+
+  static List<TimedCue> _timedCues(Object? page) {
+    final out = <TimedCue>[];
+    final data = _findList(page, 'timedLyricsData');
+    if (data == null) return out;
+    for (final item in data.whereType<Map>()) {
+      final text = (item['lyricLine'] as String? ?? '').trim();
+      final cue = item['cueRange'];
+      final start = cue is Map
+          ? int.tryParse('${cue['startTimeMilliseconds']}')
+          : null;
+      if (text.isEmpty || start == null) continue;
+      out.add(TimedCue(start, text));
+    }
+    out.sort((a, b) => a.ms.compareTo(b.ms));
+    return out;
+  }
+
+  static String? _plainOf(Object? page) {
+    for (final shelf in _findAll(page, 'musicDescriptionShelfRenderer')) {
+      final text = _strings(shelf['description']).join().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  /// Transkrip berwaktu video (dipakai sebagai sumber lirik terakhir).
+  Future<List<TimedCue>> transcript(String videoId) async {
+    final bytes = <int>[10, videoId.length, ...videoId.codeUnits];
+    final json = await _post('get_transcript', {'params': base64Encode(bytes)});
+    final out = <TimedCue>[];
+    for (final cue in _findAll(json, 'transcriptCueRenderer')) {
+      final start = int.tryParse('${cue['startOffsetMs']}');
+      if (start == null) continue;
+      final text = _strings(cue['cue'])
+          .join()
+          .replaceAll(RegExp(r'^[ \n♪]+|[ \n♪]+$'), '');
+      if (text.isNotEmpty) out.add(TimedCue(start, text));
+    }
+    out.sort((a, b) => a.ms.compareTo(b.ms));
+    return out;
+  }
+
+  static List<String> _strings(Object? e) {
+    if (e is String) return [e];
+    if (e is List) return [for (final x in e) ..._strings(x)];
+    if (e is Map) {
+      final direct = e['text'] ?? e['simpleText'];
+      if (direct is String) return [direct];
+      return [for (final v in e.values) ..._strings(v)];
+    }
+    return const [];
+  }
+
+  static List? _findList(Object? node, String key) {
+    if (node is Map) {
+      final here = node[key];
+      if (here is List) return here;
+      for (final v in node.values) {
+        final found = _findList(v, key);
+        if (found != null) return found;
+      }
+    } else if (node is List) {
+      for (final v in node) {
+        final found = _findList(v, key);
+        if (found != null) return found;
+      }
+    }
+    return null;
   }
 
   Future<List<Song>> search(String query) async =>
